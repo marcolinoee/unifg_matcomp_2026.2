@@ -1,0 +1,1412 @@
+<!doctype html>
+<html lang="pt-BR" class="scroll-smooth">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BioPredict Urbano · Jaboatão</title>
+  <meta name="description" content="Gêmeo digital 3D de Jaboatão dos Guararapes para monitoramento e predição de alagamentos." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+
+  <!-- MapLibre GL (mapa vetorial 3D, open source, sem chave de API) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+
+  <!-- Tailwind (Play CDN para prototipagem; em produção compile com o Tailwind CLI) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    if (window.tailwind) tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] },
+          colors: {
+            ink:    { 950: '#050c18', 900: '#07111f', 800: '#0b1a2f', 700: '#10233f' },
+            navy:   '#10233f',
+            brand:  { DEFAULT: '#2864dc', 400: '#5b8cff', 300: '#8fb0ff' },
+            safe:   '#14a99a',
+            warn:   '#f5b82e',
+            hot:    '#f97316',
+            danger: '#ef4444',
+          },
+          keyframes: {
+            fadeUp: { '0%': { opacity: 0, transform: 'translateY(14px)' }, '100%': { opacity: 1, transform: 'none' } },
+            ping2:  { '0%': { transform: 'scale(1)', opacity: .7 }, '100%': { transform: 'scale(2.6)', opacity: 0 } },
+          },
+          animation: {
+            'fade-up': 'fadeUp .7s cubic-bezier(.22,1,.36,1) both',
+            'ping-slow': 'ping2 1.8s cubic-bezier(0,0,.2,1) infinite',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style type="text/tailwindcss">
+    @layer components {
+      .panel   { @apply rounded-2xl border border-white/[0.07] bg-white/[0.03] shadow-[0_10px_40px_-16px_rgba(0,0,0,.7)] backdrop-blur-md; }
+      .ic      { @apply h-5 w-5 shrink-0; }
+      .nav-link{ @apply flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-400 transition-all duration-200 hover:bg-white/[0.05] hover:text-white; }
+      .nav-link[aria-current="page"] { @apply bg-brand/15 text-white ring-1 ring-brand/30; }
+      .chip    { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1; }
+      .btn-ghost { @apply inline-flex items-center gap-2 rounded-lg border border-white/10 bg-ink-900/80 px-3 py-1.5 text-xs text-slate-300 backdrop-blur transition hover:border-white/25 hover:text-white; }
+      .btn-ghost[aria-pressed="true"] { @apply border-brand/40 text-brand-300; }
+      .field-label { @apply flex items-center justify-between text-xs font-medium text-slate-400; }
+    }
+    body { background:
+      radial-gradient(1200px 600px at 85% -10%, rgba(40,100,220,.18), transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, rgba(20,169,154,.10), transparent 60%),
+      #050c18; }
+    .ic { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    .spark-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.4s .25s cubic-bezier(.22,1,.36,1) forwards; }
+    @keyframes draw { to { stroke-dashoffset: 0; } }
+
+    input[type=range] { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 9999px;
+      background: linear-gradient(#2864dc,#2864dc) 0/var(--fill,50%) 100% no-repeat, rgba(255,255,255,.08); }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 18px; width: 18px; border-radius: 50%;
+      background: #fff; border: 4px solid #2864dc; box-shadow: 0 0 0 4px rgba(40,100,220,.2); transition: transform .15s; cursor: pointer; }
+    input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+    input[type=range]::-moz-range-thumb { height: 12px; width: 12px; border-radius: 50%; background: #fff; border: 4px solid #2864dc; cursor: pointer; }
+
+    /* MapLibre — ajustes para o tema escuro */
+    .maplibregl-ctrl-attrib { background: rgba(7,17,31,.75) !important; color: #64748b; font-size: 10px; }
+    .maplibregl-ctrl-attrib a { color: #8fb0ff !important; }
+    .maplibregl-ctrl-group { background: rgba(7,17,31,.85) !important; border: 1px solid rgba(255,255,255,.1); box-shadow: none !important; }
+    .maplibregl-ctrl-group button + button { border-top-color: rgba(255,255,255,.08) !important; }
+    .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(.85); }
+    .zone-pin { pointer-events: auto; cursor: pointer; transition: transform .2s; }
+    .zone-pin:hover { transform: translateY(-2px); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+      .spark-line { stroke-dashoffset: 0; }
+    }
+  </style>
+</head>
+
+<body class="min-h-screen font-sans text-slate-200 antialiased selection:bg-brand/40">
+
+  <!-- ===== Sprite de ícones ===== -->
+  <svg width="0" height="0" class="absolute" aria-hidden="true">
+    <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 13c2-2 4-2 6 0s4 2 6 0 4-2 6 0M2 19c2-2 4-2 6 0s4 2 6 0 4-2 6 0M12 3v6M9 6l3 3 3-3"/></symbol>
+    <symbol id="i-rain" viewBox="0 0 24 24"><path d="M7 15a4 4 0 1 1 .9-7.9A6 6 0 0 1 19 9a3.5 3.5 0 0 1-1 6.9"/><path d="m8 19-1 2M12 18l-1 3M16 19l-1 2"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M7 7l10 10M17 9v8H9"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></symbol>
+    <symbol id="i-orbit" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+    <symbol id="i-building" viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4v18M19 21V11l-7-3M9 9v.01M9 13v.01M9 17v.01"/></symbol>
+    <symbol id="i-mountain" viewBox="0 0 24 24"><path d="m8 3 4 8 5-5 5 15H2z"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></symbol>
+  </svg>
+
+  <div id="nav-overlay" class="fixed inset-0 z-30 hidden bg-black/60 backdrop-blur-sm lg:hidden"></div>
+
+  <!-- ===================== ASIDE ===================== -->
+  <aside id="sidebar"
+    class="fixed inset-y-0 left-0 z-40 flex w-[250px] -translate-x-full flex-col border-r border-white/[0.06] bg-ink-900/90 p-4 backdrop-blur-xl transition-transform duration-300 ease-out lg:translate-x-0"
+    aria-label="Navegação principal">
+    <div class="flex items-center justify-between px-2 pb-6 pt-1">
+      <a href="#visao-geral" class="flex items-center gap-2.5">
+        <span class="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand to-safe text-white shadow-lg shadow-brand/30">
+          <svg class="ic h-5 w-5"><use href="#i-drop"/></svg>
+        </span>
+        <span class="leading-tight">
+          <span class="block text-sm font-semibold text-white">BioPredict</span>
+          <span class="block text-[11px] uppercase tracking-[.18em] text-slate-500">Urbano</span>
+        </span>
+      </a>
+      <button id="nav-close" class="rounded-lg p-1.5 text-slate-400 hover:bg-white/5 lg:hidden" aria-label="Fechar menu">
+        <svg class="ic"><use href="#i-x"/></svg>
+      </button>
+    </div>
+
+    <nav class="flex flex-1 flex-col gap-1" id="nav">
+      <p class="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[.2em] text-slate-600">Monitoramento</p>
+      <a class="nav-link" href="#visao-geral" aria-current="page"><svg class="ic"><use href="#i-grid"/></svg>Visão geral</a>
+      <a class="nav-link" href="#gemeo-digital"><svg class="ic"><use href="#i-cube"/></svg>Gêmeo digital</a>
+      <a class="nav-link" href="#simulacao"><svg class="ic"><use href="#i-sliders"/></svg>Simulação</a>
+      <p class="px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-[.2em] text-slate-600">Dados</p>
+      <a class="nav-link" href="#historico"><svg class="ic"><use href="#i-clock"/></svg>Histórico</a>
+      <a class="nav-link" href="#fontes"><svg class="ic"><use href="#i-db"/></svg>Fontes de dados</a>
+      <a class="nav-link" href="#"><svg class="ic"><use href="#i-gear"/></svg>Configurações</a>
+    </nav>
+
+    <div class="panel mt-4 p-4">
+      <div class="flex items-center gap-2 text-xs text-slate-300">
+        <svg class="ic h-4 w-4 text-brand-300"><use href="#i-pin"/></svg>Jaboatão dos Guararapes
+      </div>
+      <p class="mt-1 pl-6 text-[11px] text-slate-500">Bacia do Rio Jaboatão · PE</p>
+      <div class="mt-3 flex items-center gap-2 text-xs text-slate-400">
+        <span class="relative flex h-2 w-2">
+          <span class="absolute inline-flex h-full w-full animate-ping-slow rounded-full bg-safe"></span>
+          <span class="relative inline-flex h-2 w-2 rounded-full bg-safe"></span>
+        </span>
+        Sistema operacional
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===================== MAIN ===================== -->
+  <div class="lg:pl-[250px]">
+
+    <header class="sticky top-0 z-20 border-b border-white/[0.06] bg-ink-950/70 backdrop-blur-xl">
+      <div class="mx-auto flex max-w-[1500px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6 lg:px-8">
+        <button id="nav-open" class="rounded-lg p-2 text-slate-300 hover:bg-white/5 lg:hidden" aria-label="Abrir menu">
+          <svg class="ic"><use href="#i-menu"/></svg>
+        </button>
+        <div class="min-w-0 flex-1">
+          <h1 class="truncate text-base font-semibold text-white sm:text-lg">Alagamentos · Jaboatão dos Guararapes</h1>
+          <p class="flex items-center gap-2 text-xs text-slate-500">
+            <span class="chip bg-safe/10 text-safe ring-safe/25">
+              <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-safe"></span>Ao vivo
+            </span>
+            Atualizado às <time id="last-update" class="font-mono text-slate-400">--:--</time>
+          </p>
+        </div>
+
+        <div role="group" aria-label="Período" id="period-filter"
+          class="flex items-center gap-1 rounded-xl border border-white/[0.07] bg-white/[0.03] p-1">
+          <svg class="ic ml-1.5 hidden h-4 w-4 text-slate-500 sm:block"><use href="#i-calendar"/></svg>
+          <button data-period="hoje" aria-pressed="true"  class="period-btn rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-200">Hoje</button>
+          <button data-period="7d"   aria-pressed="false" class="period-btn rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-200">7 dias</button>
+          <button data-period="30d"  aria-pressed="false" class="period-btn rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-200">30 dias</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-[1500px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+
+      <!-- MÉTRICAS -->
+      <section id="visao-geral" aria-labelledby="metrics-title" class="scroll-mt-24">
+        <h2 id="metrics-title" class="sr-only">Métricas principais</h2>
+        <div id="metrics" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"></div>
+      </section>
+
+      <!-- GÊMEO DIGITAL 3D — MAPA REAL -->
+      <section id="gemeo-digital" aria-labelledby="twin-title" class="panel scroll-mt-24 overflow-hidden animate-fade-up" style="animation-delay:.35s">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
+          <div>
+            <h2 id="twin-title" class="flex items-center gap-2 text-sm font-semibold text-white">
+              <svg class="ic h-4 w-4 text-brand-400"><use href="#i-cube"/></svg>Gêmeo digital · Jaboatão dos Guararapes
+            </h2>
+            <p class="text-xs text-slate-500">Mapa real (OpenStreetMap) com relevo e prédios em 3D · arraste para mover, botão direito / dois dedos para inclinar e girar</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-danger shadow-[0_0_8px] shadow-danger"></span>≥ 60%</span>
+            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-warn shadow-[0_0_8px] shadow-warn"></span>30–60%</span>
+            <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-safe shadow-[0_0_8px] shadow-safe"></span>&lt; 30%</span>
+            <span class="flex items-center gap-1.5"><span class="h-0.5 w-4 rounded bg-sky-400 shadow-[0_0_8px] shadow-sky-400"></span>Rio Jaboatão</span>
+          </div>
+        </div>
+
+        <div class="grid lg:grid-cols-[1fr_290px]">
+          <div class="relative h-[420px] bg-ink-900 sm:h-[500px] lg:h-[580px]">
+            <div id="map" class="absolute inset-0" role="region" aria-label="Mapa 3D de Jaboatão dos Guararapes com zonas de risco"></div>
+
+            <!-- Modo "posicionar no mapa" -->
+            <div id="hz-banner" class="absolute left-1/2 top-3 z-30 hidden -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-xl border border-brand/40 bg-ink-900/95 px-4 py-2 text-xs text-slate-200 shadow-xl backdrop-blur">
+              <span class="relative flex h-2 w-2"><span class="absolute inline-flex h-full w-full animate-ping-slow rounded-full bg-brand"></span><span class="relative h-2 w-2 rounded-full bg-brand"></span></span>
+              Clique no mapa para posicionar
+              <button type="button" id="hz-pick-cancel" class="rounded-md px-2 py-0.5 text-slate-400 hover:bg-white/10 hover:text-white">Cancelar</button>
+            </div>
+
+            <!-- Editor de área de perigo -->
+            <form id="hz-form" novalidate
+              class="absolute right-3 top-3 z-30 hidden max-h-[calc(100%-1.5rem)] w-[min(300px,calc(100%-1.5rem))] space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-ink-900/95 p-4 shadow-2xl backdrop-blur-xl">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h3 id="hz-title" class="text-sm font-semibold text-white">Novo perigo</h3>
+                  <p id="hz-coords" class="font-mono text-[10px] text-slate-500"></p>
+                </div>
+                <button type="button" id="hz-close" aria-label="Fechar" class="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"><svg class="ic h-4 w-4"><use href="#i-x"/></svg></button>
+              </div>
+              <div>
+                <label class="field-label" for="hz-name">Nome</label>
+                <input id="hz-name" maxlength="40" placeholder="Ex.: Canal da Rua Rio Jordão" autocomplete="off"
+                  class="mt-2 w-full rounded-xl border border-white/10 bg-ink-800 px-3 py-2 text-sm text-white outline-none placeholder:text-slate-600 focus:border-brand focus:ring-2 focus:ring-brand/30" />
+              </div>
+              <div>
+                <label class="field-label" for="hz-radius">Largura (raio) <output id="hz-radius-out" class="font-mono text-slate-200"></output></label>
+                <input id="hz-radius" type="range" min="50" max="2000" step="25" value="400" class="mt-3 w-full" />
+              </div>
+              <div>
+                <span class="field-label">Cor</span>
+                <div id="hz-colors" class="mt-2 flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Cor da área"></div>
+              </div>
+              <div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div><label class="field-label" for="hz-regiao">Relevo</label><select id="hz-regiao" class="mt-2 w-full rounded-xl border border-white/10 bg-ink-800 px-3 py-2 text-sm text-white outline-none focus:border-brand focus:ring-2 focus:ring-brand/30"><option value="alta">Alto (morro)</option><option value="media">Médio</option><option value="baixa">Baixada</option></select></div>
+                  <div><label class="field-label" for="hz-historico">Histórico</label><select id="hz-historico" class="mt-2 w-full rounded-xl border border-white/10 bg-ink-800 px-3 py-2 text-sm text-white outline-none focus:border-brand focus:ring-2 focus:ring-brand/30"><option value="baixo">Baixo</option><option value="medio">Médio</option><option value="alto">Alto</option></select></div>
+                </div>
+                <p class="mt-1.5 text-[10px] leading-relaxed text-slate-500">Baixadas e lugares que já alagaram antes têm mais risco.</p>
+              </div>
+              <div>
+                <label class="field-label" for="hz-note">Observação <span class="font-normal text-slate-600">opcional</span></label>
+                <input id="hz-note" maxlength="60" placeholder="Ex.: alaga com 40 mm de chuva" autocomplete="off"
+                  class="mt-2 w-full rounded-xl border border-white/10 bg-ink-800 px-3 py-2 text-sm text-white outline-none placeholder:text-slate-600 focus:border-brand focus:ring-2 focus:ring-brand/30" />
+              </div>
+              <div class="rounded-xl border border-white/[0.07] bg-white/[0.03] p-3">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-400">Risco estimado</span>
+                  <span id="hz-risk" class="chip bg-white/5 text-slate-300 ring-white/10">—</span>
+                </div>
+                <p class="mt-1.5 text-[10px] leading-relaxed text-slate-500">Usa a chuva e a temperatura escolhidas no painel de simulação.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="hz-move" class="btn-ghost hidden">Mudar posição</button>
+                <button type="button" id="hz-delete" class="hidden rounded-lg px-2.5 py-1.5 text-xs text-danger transition hover:bg-danger/10">Excluir</button>
+                <button type="button" id="hz-save" class="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white shadow-lg shadow-brand/25 transition hover:bg-brand-400">Salvar e calcular</button>
+              </div>
+            </form>
+
+            <div id="map-tooltip" class="pointer-events-none absolute left-0 top-0 z-10 hidden rounded-lg border border-white/10 bg-ink-900/95 px-3 py-2 text-xs shadow-xl backdrop-blur"></div>
+
+            <div id="map-loading" class="absolute inset-0 z-20 grid place-items-center bg-ink-900/70 backdrop-blur-sm transition-opacity duration-700">
+              <div class="flex items-center gap-3 text-sm text-slate-400">
+                <span class="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent"></span>
+                <span id="map-loading-text">Carregando mapa de Jaboatão…</span>
+              </div>
+            </div>
+
+            <!-- Controles -->
+            <div class="absolute bottom-8 left-3 z-10 flex flex-wrap gap-2">
+              <button id="hz-add" class="btn-ghost !border-brand/60 !bg-brand !text-white shadow-lg shadow-brand/30 hover:!bg-brand-400"><svg class="ic h-4 w-4"><use href="#i-plus"/></svg>Adicionar perigo</button>
+              <button id="btn-rotate"   class="btn-ghost" aria-pressed="true"><svg class="ic h-4 w-4"><use href="#i-orbit"/></svg>Rotação</button>
+              <button id="btn-reset"    class="btn-ghost"><svg class="ic h-4 w-4"><use href="#i-target"/></svg>Visão geral</button>
+              <button id="btn-buildings" class="btn-ghost" aria-pressed="true"><svg class="ic h-4 w-4"><use href="#i-building"/></svg>Prédios</button>
+              <button id="btn-terrain"  class="btn-ghost" aria-pressed="true"><svg class="ic h-4 w-4"><use href="#i-mountain"/></svg>Relevo</button>
+            </div>
+            <div class="absolute left-3 top-3 z-10 hidden rounded-lg border border-white/10 bg-ink-900/80 px-2.5 py-1.5 font-mono text-[11px] text-slate-400 backdrop-blur sm:block">
+              Rio Jaboatão <span id="hud-level" class="text-sky-300">— m</span> <span class="text-slate-600">(simulado)</span>
+              <br><span id="hud-coords" class="text-slate-500">8°08′S 34°58′W · z12</span>
+            </div>
+          </div>
+
+          <div class="border-t border-white/[0.06] p-4 lg:border-l lg:border-t-0">
+            <div class="mb-3 flex items-center justify-between">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Áreas de perigo <span id="zone-count" class="ml-1 font-mono normal-case tracking-normal text-slate-600"></span>
+              </h3>
+              <button id="hz-reset" type="button" class="text-[11px] text-slate-500 underline-offset-2 transition hover:text-white hover:underline">Restaurar exemplos</button>
+            </div>
+            <button id="hz-add-side" type="button" class="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-brand/40 bg-brand/10 px-3 py-2 text-xs font-medium text-brand-300 transition hover:border-brand hover:bg-brand/20 hover:text-white">
+              <svg class="ic h-4 w-4"><use href="#i-plus"/></svg>Adicionar perigo
+            </button>
+            <ul id="zone-list" class="max-h-[420px] space-y-2 overflow-y-auto pr-1"></ul>
+            <div class="mt-4 flex gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3 text-[11px] leading-relaxed text-slate-500">
+              <svg class="ic mt-0.5 h-4 w-4 text-slate-400"><use href="#i-info"/></svg>
+              <span>Os exemplos são bairros citados em alertas da Defesa Civil do Jaboatão; o relevo e o histórico de cada área são estimativas ilustrativas. O risco vem do modelo Naive Bayes do programa Python, treinado com dados sintéticos. Suas áreas ficam salvas neste navegador.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="grid gap-6 xl:grid-cols-[minmax(0,420px)_1fr]">
+
+        <!-- SIMULAÇÃO -->
+        <section id="simulacao" aria-labelledby="sim-title" class="panel scroll-mt-24 p-5 animate-fade-up" style="animation-delay:.45s">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 id="sim-title" class="flex items-center gap-2 text-sm font-semibold text-white">
+                <svg class="ic h-4 w-4 text-brand-400"><use href="#i-sliders"/></svg>Simulação de predição de risco
+              </h2>
+              <p class="mt-1 text-xs text-slate-500">Arraste as barras: a probabilidade é recalculada na hora com Naive Bayes.</p>
+            </div>
+            <span class="chip shrink-0 bg-brand/10 text-brand-300 ring-brand/25" title="Mesmo modelo do programa Python, treinado com dados sintéticos">Naive Bayes</span>
+          </div>
+
+          <form id="sim-form" class="mt-5 space-y-5" novalidate>
+            <div>
+              <label class="field-label" for="f-zone">Área</label>
+              <select id="f-zone" class="mt-2 w-full rounded-xl border border-white/10 bg-ink-800 px-3 py-2.5 text-sm text-white outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/30"></select>
+            </div>
+            <p id="zone-attrs" class="-mt-3 text-[11px] text-slate-500"></p>
+            <div>
+              <label class="field-label" for="f-chuva">Chuva prevista (24h) <output id="o-chuva" class="font-mono text-slate-200"></output></label>
+              <input id="f-chuva" type="range" min="0" max="150" step="1" value="40" class="mt-3 w-full" />
+              <div class="mt-1.5 flex justify-between text-[10px] text-slate-600"><span>baixa &lt; 20 mm</span><span>média 20–60 mm</span><span>alta &gt; 60 mm</span></div>
+            </div>
+            <div>
+              <label class="field-label" for="f-temp">Temperatura <output id="o-temp" class="font-mono text-slate-200"></output></label>
+              <input id="f-temp" type="range" min="15" max="40" step="0.5" value="27" class="mt-3 w-full" />
+              <div class="mt-1.5 flex justify-between text-[10px] text-slate-600"><span>baixa &lt; 24 °C</span><span>média 24–30 °C</span><span>alta &gt; 30 °C</span></div>
+            </div>
+
+            <button id="sim-btn" type="button"
+              class="group flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand/25 transition-all duration-200 hover:-translate-y-0.5 hover:bg-brand-400 hover:shadow-brand/40 active:translate-y-0 disabled:cursor-wait disabled:opacity-70">
+              <span id="sim-btn-label">Calcular predição</span>
+              <svg class="ic h-4 w-4 transition-transform group-hover:translate-x-1"><use href="#i-arrow"/></svg>
+            </button>
+          </form>
+
+          <div class="mt-6 rounded-xl border border-white/[0.07] bg-ink-900/60 p-4" aria-live="polite">
+            <div class="flex items-end justify-between">
+              <div>
+                <p class="text-xs text-slate-500">Probabilidade de alagamento — P(ALTO | evidência)</p>
+                <p class="mt-1 text-4xl font-semibold tabular-nums text-white"><span id="prob-value">0</span><span class="text-xl text-slate-500">%</span></p>
+              </div>
+              <span id="prob-badge" class="chip bg-white/5 text-slate-400 ring-white/10">Aguardando</span>
+            </div>
+            <div class="mt-4 h-2.5 overflow-hidden rounded-full bg-white/[0.06]" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="prob-track">
+              <div id="prob-bar" class="h-full w-0 rounded-full transition-[width,background] duration-1000 ease-[cubic-bezier(.22,1,.36,1)]"></div>
+            </div>
+            <div class="mt-1.5 flex justify-between font-mono text-[10px] text-slate-600"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+            <p id="prob-text" class="mt-3 text-xs leading-relaxed text-slate-400">Execute uma simulação para ver a recomendação operacional.</p>
+            <details id="bayes-box" class="mt-4 hidden rounded-xl border border-white/[0.07] bg-white/[0.02] p-3 text-xs text-slate-300">
+              <summary class="cursor-pointer select-none font-medium text-slate-200">Como o Teorema de Bayes chegou nisso</summary>
+              <div id="bayes-table" class="mt-3 overflow-x-auto"></div>
+            </details>
+            <p id="model-info" class="mt-3 text-[11px] leading-relaxed text-slate-500"></p>
+          </div>
+        </section>
+
+        <div class="space-y-6">
+          <!-- HISTÓRICO -->
+          <section id="historico" aria-labelledby="hist-title" class="panel scroll-mt-24 overflow-hidden animate-fade-up" style="animation-delay:.55s">
+            <div class="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
+              <h2 id="hist-title" class="flex items-center gap-2 text-sm font-semibold text-white">
+                <svg class="ic h-4 w-4 text-brand-400"><use href="#i-clock"/></svg>Histórico de eventos <span class="text-xs font-normal text-slate-600">(exemplo)</span>
+              </h2>
+              <span class="text-xs text-slate-500" id="hist-count"></span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[620px] text-left text-sm">
+                <thead class="text-[11px] uppercase tracking-wider text-slate-500">
+                  <tr class="border-b border-white/[0.05]">
+                    <th class="px-5 py-3 font-medium">Data</th>
+                    <th class="px-5 py-3 font-medium">Bairro</th>
+                    <th class="px-5 py-3 font-medium">Nível</th>
+                    <th class="px-5 py-3 font-medium">Chuva</th>
+                    <th class="px-5 py-3 font-medium">Risco</th>
+                    <th class="px-5 py-3 font-medium">Fonte</th>
+                  </tr>
+                </thead>
+                <tbody id="hist-body" class="divide-y divide-white/[0.04]"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- FONTES -->
+          <section id="fontes" aria-labelledby="src-title" class="scroll-mt-24 animate-fade-up" style="animation-delay:.65s">
+            <h2 id="src-title" class="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
+              <svg class="ic h-4 w-4 text-brand-400"><use href="#i-db"/></svg>Fontes de dados
+            </h2>
+            <div id="sources" class="grid gap-3 sm:grid-cols-2"></div>
+          </section>
+        </div>
+      </div>
+
+      <footer class="pb-4 pt-2 text-center text-xs text-slate-600">BioPredict Urbano · Jaboatão dos Guararapes – PE · Mapa © OpenStreetMap contributors</footer>
+    </main>
+  </div>
+
+  <!-- Modelo Naive Bayes treinado pelo programa Python (python -m src.services.exportar_modelo) -->
+  <script src="modelo.js"></script>
+
+  <!-- =========================================================
+       MÓDULO 1 — DADOS + UI
+       ========================================================= -->
+  <script>
+  (() => {
+    'use strict';
+    const $  = (s, r = document) => r.querySelector(s);
+    const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fmt = (v, d = 0) => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    // ---------- Áreas de perigo: exemplos (coordenadas reais aproximadas [lng, lat]) ----------
+    // regiao (relevo) e historico: atributos da área usados no Naive Bayes (estimativas ilustrativas)
+    // risk: P(ALTO | evidência), recalculado pelo modelo · radius: largura em metros
+    // color: null = automática pelo risco · snap: ajusta a posição ao rótulo do bairro no OpenStreetMap
+    const DEFAULT_ZONES = [
+      { id: 'muribeca',      name: 'Muribeca',          coord: [-34.9987, -8.1722], risk: 0, regiao: 'baixa', historico: 'alto', radius: 650, color: null, snap: true,  note: '51 pontos de risco mapeados (UFPE)' },
+      { id: 'centro',        name: 'Jaboatão Centro',   coord: [-35.0147, -8.1128], risk: 0, regiao: 'baixa', historico: 'alto', radius: 600, color: null, snap: false, note: 'Margem do Rio Jaboatão' },
+      { id: 'vila-rica',     name: 'Vila Rica',         coord: [-35.0229, -8.1185], risk: 0, regiao: 'baixa', historico: 'alto', radius: 520, color: null, snap: true,  note: 'Riacho Vila Rica / canal' },
+      { id: 'bulhoes',       name: 'Bulhões',           coord: [-35.0270, -8.1111], risk: 0, regiao: 'media', historico: 'alto', radius: 450, color: null, snap: true,  note: 'Alerta Defesa Civil' },
+      { id: 'marcos-freire', name: 'Marcos Freire',     coord: [-34.9779, -8.1520], risk: 0, regiao: 'media', historico: 'medio', radius: 500, color: null, snap: true,  note: 'Alerta Defesa Civil' },
+      { id: 'socorro',       name: 'Socorro',           coord: [-34.9679, -8.1447], risk: 0, regiao: 'media', historico: 'medio', radius: 450, color: null, snap: true,  note: 'Alerta Defesa Civil' },
+      { id: 'barra',         name: 'Barra de Jangada',  coord: [-34.9330, -8.2180], risk: 0, regiao: 'baixa', historico: 'medio', radius: 480, color: null, snap: true,  note: 'Foz do Rio Jaboatão' },
+      { id: 'piedade',       name: 'Piedade',           coord: [-34.9180, -8.1750], risk: 0, regiao: 'media', historico: 'baixo', radius: 400, color: null, snap: true,  note: 'Orla · drenagem urbana' },
+    ];
+
+    // Salvo no navegador (localStorage): o que você adicionar/editar/excluir continua lá ao recarregar
+    const STORE_KEY = 'biopredict-zonas-v2';
+    const clone = v => JSON.parse(JSON.stringify(v));
+    function loadZones() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORE_KEY));
+        if (Array.isArray(saved) && saved.every(z => z && z.id && Array.isArray(z.coord) && z.coord.length === 2 && z.regiao && z.historico)) return saved;
+      } catch {}
+      return clone(DEFAULT_ZONES);
+    }
+    const ZONES = loadZones();
+    function saveZones() { try { localStorage.setItem(STORE_KEY, JSON.stringify(ZONES)); } catch {} }
+    function zonesChanged() { saveZones(); renderZones(); window.dispatchEvent(new CustomEvent('bp:zones-changed')); }
+    function resetZones() {
+      ZONES.splice(0, ZONES.length, ...clone(DEFAULT_ZONES));
+      try { localStorage.removeItem(STORE_KEY); } catch {}
+      recalcularRiscos(); renderZones(); window.dispatchEvent(new CustomEvent('bp:zones-changed'));
+    }
+    function removeZone(id) {
+      const i = ZONES.findIndex(z => z.id === id); if (i < 0) return;
+      ZONES.splice(i, 1); zonesChanged();
+    }
+
+    const PERIODS = { hoje: { n: 24, label: 'últimas 24h' }, '7d': { n: 28, label: 'últimos 7 dias' }, '30d': { n: 30, label: 'últimos 30 dias' } };
+
+    const METRICS = [
+      { key: 'nivel',    label: 'Nível Rio Jaboatão', unit: 'm',  icon: 'i-wave',  color: '#38bdf8', dec: 2, upIsGood: false, seed: 11,
+        cfg: { hoje: [2.3, .12, .012], '7d': [1.9, .18, .025], '30d': [1.6, .2, .035] } },
+      { key: 'chuva',    label: 'Chuva acumulada',    unit: 'mm', icon: 'i-rain',  color: '#5b8cff', dec: 0, upIsGood: false, seed: 23, cumulative: true,
+        cfg: { hoje: [0, 3, 1.4], '7d': [0, 6, 4], '30d': [0, 9, 7] } },
+      { key: 'alertas',  label: 'Bairros em alerta',  unit: '',   icon: 'i-alert', color: '#f5b82e', dec: 0, upIsGood: false, seed: 37, integer: true,
+        cfg: { hoje: [3, .8, .04], '7d': [3, 1, .05], '30d': [4, 1.2, .02] } },
+      { key: 'sensores', label: 'Sensores online',    unit: '%',  icon: 'i-radio', color: '#14a99a', dec: 1, upIsGood: true,  seed: 51, max: 100,
+        cfg: { hoje: [97.2, .5, .03], '7d': [96.4, .7, .05], '30d': [95.1, .9, .1] } },
+    ];
+
+    function rng(seed) {
+      return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    }
+    function buildSeries(m, period) {
+      const [base, amp, trend] = m.cfg[period];
+      const r = rng(m.seed + period.length * 7);
+      let v = base;
+      return Array.from({ length: PERIODS[period].n }, () => {
+        v = m.cumulative ? v + Math.max(0, r() * amp * 2 - amp * .6) : v + (r() - .5) * amp + trend;
+        v = Math.max(0, m.max ? Math.min(m.max, v) : v);
+        return m.integer ? Math.round(v) : v;
+      });
+    }
+
+    function sparkline(values, color, id) {
+      const w = 120, h = 36, pad = 3;
+      const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
+      const pts = values.map((v, i) => [ (i / (values.length - 1)) * w, h - pad - ((v - min) / span) * (h - pad * 2) ]);
+      const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+      const [lx, ly] = pts[pts.length - 1];
+      return `
+        <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" class="h-10 w-full overflow-visible" aria-hidden="true">
+          <defs><linearGradient id="sg-${id}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/>
+          </linearGradient></defs>
+          <path d="${line} L${w} ${h} L0 ${h} Z" fill="url(#sg-${id})"/>
+          <path d="${line}" pathLength="1" class="spark-line" fill="none" stroke="${color}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
+          <circle cx="${lx}" cy="${ly}" r="2.5" fill="${color}"/>
+        </svg>`;
+    }
+
+    function countUp(el, to, dec = 0, dur = 900) {
+      if (reduceMotion) { el.textContent = fmt(to, dec); return; }
+      const from = parseFloat(el.dataset.current || 0); const t0 = performance.now();
+      const step = now => {
+        const p = Math.min(1, Math.max(0, (now - t0) / dur)), e = 1 - Math.pow(1 - p, 3);
+        el.textContent = fmt(from + (to - from) * e, dec);
+        if (p < 1) requestAnimationFrame(step); else el.dataset.current = to;
+      };
+      requestAnimationFrame(step);
+    }
+
+    function renderMetrics(period) {
+      const host = $('#metrics');
+      host.innerHTML = METRICS.map((m, i) => {
+        const s = buildSeries(m, period);
+        const last = s[s.length - 1], first = s[0] || 1;
+        const delta = m.cumulative ? null : ((last - first) / (first || 1)) * 100;
+        const up = delta !== null && delta >= 0;
+        const good = delta === null ? null : (up === m.upIsGood);
+        const tone = good === null ? 'text-slate-400' : good ? 'text-safe' : 'text-danger';
+        const deltaHtml = delta === null
+          ? `<span class="text-slate-400">Total no período</span>`
+          : `<svg class="ic h-3.5 w-3.5"><use href="#${up ? 'i-up' : 'i-down'}"/></svg>${fmt(Math.abs(delta), 1)}%`;
+        return `
+          <article class="panel group relative overflow-hidden p-5 opacity-0 animate-fade-up transition-all duration-300 hover:-translate-y-1 hover:border-white/15 hover:bg-white/[0.05]"
+                   style="animation-delay:${i * 90}ms">
+            <div class="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-100" style="background:${m.color}22"></div>
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-[11px] font-medium uppercase tracking-wider text-slate-500">${m.label}</p>
+                <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight text-white">
+                  <span data-count="${last}" data-dec="${m.dec}">0</span><span class="ml-1 text-sm font-medium text-slate-500">${m.unit}</span>
+                </p>
+              </div>
+              <span class="grid h-10 w-10 place-items-center rounded-xl bg-white/[0.04] ring-1 ring-white/10 transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110" style="color:${m.color}">
+                <svg class="ic"><use href="#${m.icon}"/></svg>
+              </span>
+            </div>
+            <div class="mt-3">${sparkline(s, m.color, m.key + period)}</div>
+            <p class="mt-2 flex items-center gap-1 text-xs ${tone}">${deltaHtml}<span class="ml-1 text-slate-600">· ${PERIODS[period].label}</span></p>
+          </article>`;
+      }).join('');
+      $$('[data-count]', host).forEach((el, i) =>
+        setTimeout(() => countUp(el, +el.dataset.count, +el.dataset.dec), reduceMotion ? 0 : i * 90 + 150));
+    }
+
+    function setPeriod(p) {
+      $$('.period-btn').forEach(b => {
+        const on = b.dataset.period === p;
+        b.setAttribute('aria-pressed', on);
+        b.classList.toggle('bg-brand', on); b.classList.toggle('text-white', on); b.classList.toggle('shadow', on);
+        b.classList.toggle('text-slate-400', !on); b.classList.toggle('hover:text-white', !on);
+      });
+      renderMetrics(p);
+      renderHistory(p);
+    }
+    $('#period-filter').addEventListener('click', e => { const b = e.target.closest('[data-period]'); if (b) setPeriod(b.dataset.period); });
+
+    function riskLevel(p) {
+      if (p < .25) return { label: 'Baixo',    cls: 'bg-safe/10 text-safe ring-safe/30',       grad: 'linear-gradient(90deg,#0f766e,#14a99a)', text: 'Condições estáveis. Manter monitoramento padrão dos sensores.' };
+      if (p < .5)  return { label: 'Moderado', cls: 'bg-warn/10 text-warn ring-warn/30',       grad: 'linear-gradient(90deg,#14a99a,#f5b82e)', text: 'Atenção: acompanhar a evolução da chuva e verificar a drenagem e os canais do bairro.' };
+      if (p < .75) return { label: 'Alto',     cls: 'bg-hot/10 text-hot ring-hot/30',          grad: 'linear-gradient(90deg,#f5b82e,#f97316)', text: 'Emitir alerta preventivo à Defesa Civil do Jaboatão e preparar rotas alternativas de tráfego.' };
+      return            { label: 'Crítico',  cls: 'bg-danger/10 text-danger ring-danger/30', grad: 'linear-gradient(90deg,#f97316,#ef4444)', text: 'Risco iminente: acionar protocolo de evacuação nas áreas ribeirinhas do Rio Jaboatão.' };
+    }
+    const riskColor = p => p >= .6 ? '#ef4444' : p >= .3 ? '#f5b82e' : '#14a99a';
+    const zoneColor = z => z.color || riskColor(z.risk);
+
+    function renderZones() {
+      const sorted = [...ZONES].sort((a, b) => b.risk - a.risk);
+      $('#zone-count').textContent = ZONES.length;
+      $('#zone-list').innerHTML = sorted.length ? sorted.map(z => `
+        <li class="group flex items-center rounded-xl border border-white/[0.05] bg-white/[0.02] transition-all duration-200 hover:border-white/15 hover:bg-white/[0.05]">
+          <button type="button" data-zone="${z.id}" class="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left">
+            <span class="relative flex h-2.5 w-2.5 shrink-0">
+              <span class="absolute inline-flex h-full w-full animate-ping-slow rounded-full" style="background:${zoneColor(z)}"></span>
+              <span class="relative h-2.5 w-2.5 rounded-full" style="background:${zoneColor(z)}"></span>
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-sm text-slate-200">${esc(z.name)}</span>
+              <span class="block truncate text-[11px] text-slate-500">${esc(z.note)} · ${z.radius} m</span>
+            </span>
+            <span class="font-mono text-xs text-slate-300">${Math.round(z.risk * 100)}%</span>
+          </button>
+          <span class="flex shrink-0 items-center pr-1.5 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">
+            <button type="button" data-action="edit" data-id="${z.id}" title="Editar" aria-label="Editar ${esc(z.name)}" class="rounded-md p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"><svg class="ic h-3.5 w-3.5"><use href="#i-edit"/></svg></button>
+            <button type="button" data-action="delete" data-id="${z.id}" title="Excluir" aria-label="Excluir ${esc(z.name)}" class="rounded-md p-1.5 text-slate-400 hover:bg-danger/15 hover:text-danger"><svg class="ic h-3.5 w-3.5"><use href="#i-trash"/></svg></button>
+          </span>
+        </li>`).join('')
+        : `<li class="rounded-xl border border-dashed border-white/10 p-4 text-center text-xs text-slate-500">Nenhuma área. Clique em <b class="text-slate-300">Adicionar perigo</b> ou restaure os exemplos.</li>`;
+      const sel = $('#f-zone'), cur = sel.value;
+      sel.innerHTML = ZONES.length ? ZONES.map(z => `<option value="${z.id}">${esc(z.name)}</option>`).join('') : '<option value="">— nenhuma área —</option>';
+      if (cur && ZONES.some(z => z.id === cur)) sel.value = cur;
+    }
+    $('#zone-list').addEventListener('click', e => {
+      const act = e.target.closest('[data-action]');
+      if (act) {
+        const id = act.dataset.id;
+        if (act.dataset.action === 'edit') window.dispatchEvent(new CustomEvent('bp:edit-zone', { detail: { zone: id } }));
+        if (act.dataset.action === 'delete') {
+          // Exclusão em dois cliques (sem janela de confirmação)
+          if (act.dataset.confirm) return removeZone(id);
+          act.dataset.confirm = '1';
+          act.innerHTML = '<span class="px-1 text-[11px] font-medium">Excluir?</span>';
+          act.classList.add('text-danger', 'bg-danger/15');
+          setTimeout(() => { if (act.isConnected) renderZones(); }, 3000);
+        }
+        return;
+      }
+      const b = e.target.closest('[data-zone]'); if (!b) return;
+      $('#f-zone').value = b.dataset.zone;
+      window.dispatchEvent(new CustomEvent('bp:focus', { detail: { zone: b.dataset.zone } }));
+    });
+    window.addEventListener('bp:zone-select', e => { $('#f-zone').value = e.detail.zone; });
+
+    // ---------- Histórico (exemplo) ----------
+    const HISTORY = [
+      ['2026-11-08 18:40', 'muribeca',      3.42, 64, .78, 'Sensor IoT'],
+      ['2026-11-08 09:15', 'centro',        2.88, 31, .44, 'APAC'],
+      ['2026-11-06 22:05', 'vila-rica',     3.10, 52, .66, 'CEMADEN'],
+      ['2026-11-04 14:30', 'piedade',       1.95, 18, .09, 'INMET'],
+      ['2026-11-01 06:50', 'marcos-freire', 2.41, 40, .38, 'Defesa Civil'],
+      ['2026-10-26 20:10', 'bulhoes',       3.65, 88, .86, 'CEMADEN'],
+      ['2026-10-18 11:00', 'barra',         1.70, 12, .21, 'APAC'],
+    ];
+    const zoneName = id => esc((ZONES.find(z => z.id === id) || DEFAULT_ZONES.find(z => z.id === id))?.name ?? 'Área removida');
+    function renderHistory(period = 'hoje') {
+      const days = { hoje: 1, '7d': 7, '30d': 30 }[period];
+      const now = new Date('2026-11-08T23:59');
+      const rows = HISTORY.filter(r => (now - new Date(r[0].replace(' ', 'T'))) / 864e5 <= days);
+      $('#hist-count').textContent = `${rows.length} registro${rows.length === 1 ? '' : 's'}`;
+      $('#hist-body').innerHTML = rows.length ? rows.map(([d, z, lv, rain, p, src]) => {
+        const r = riskLevel(p);
+        const [date, time] = d.split(' ');
+        return `<tr class="cursor-pointer transition-colors hover:bg-white/[0.03]" data-zone="${z}">
+          <td class="whitespace-nowrap px-5 py-3 font-mono text-xs text-slate-400">${date.split('-').reverse().join('/')} <span class="text-slate-600">${time}</span></td>
+          <td class="px-5 py-3 text-slate-200">${zoneName(z)}</td>
+          <td class="px-5 py-3 tabular-nums text-slate-300">${fmt(lv, 2)} m</td>
+          <td class="px-5 py-3 tabular-nums text-slate-300">${rain} mm</td>
+          <td class="px-5 py-3"><span class="chip ${r.cls}">${r.label} · ${Math.round(p * 100)}%</span></td>
+          <td class="px-5 py-3 text-xs text-slate-500">${src}</td></tr>`;
+      }).join('') : `<tr><td colspan="6" class="px-5 py-8 text-center text-xs text-slate-500">Nenhum evento no período.</td></tr>`;
+    }
+    $('#hist-body').addEventListener('click', e => {
+      const tr = e.target.closest('[data-zone]'); if (!tr) return;
+      window.dispatchEvent(new CustomEvent('bp:focus', { detail: { zone: tr.dataset.zone } }));
+      $('#gemeo-digital').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' });
+    });
+
+    // ---------- Fontes ----------
+    const SOURCES = [
+      { name: 'APAC',                   desc: 'Radar, boletins e cotas do Rio Jaboatão', latency: '10 min', ok: true },
+      { name: 'CEMADEN',                desc: 'Pluviômetros automáticos',               latency: '10 min', ok: true },
+      { name: 'INMET',                  desc: 'Estações meteorológicas',                latency: '5 min',  ok: true },
+      { name: 'Defesa Civil Jaboatão',  desc: 'Alertas e ocorrências por bairro',       latency: 'evento', ok: true },
+      { name: 'OpenStreetMap',          desc: 'Ruas, prédios, rios e bairros do mapa',  latency: 'diário', ok: true },
+      { name: 'Rede IoT',               desc: 'Sensores ultrassônicos de nível',        latency: '30 s',   ok: false },
+    ];
+    $('#sources').innerHTML = SOURCES.map(s => `
+      <div class="panel flex items-center gap-3 p-4 transition-all duration-200 hover:border-white/15">
+        <span class="grid h-9 w-9 place-items-center rounded-lg bg-white/[0.04] text-brand-300 ring-1 ring-white/10"><svg class="ic h-4 w-4"><use href="#i-db"/></svg></span>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-medium text-white">${s.name}</p>
+          <p class="truncate text-xs text-slate-500">${s.desc}</p>
+        </div>
+        <div class="text-right">
+          <span class="chip ${s.ok ? 'bg-safe/10 text-safe ring-safe/25' : 'bg-warn/10 text-warn ring-warn/25'}">${s.ok ? 'Online' : 'Instável'}</span>
+          <p class="mt-1 font-mono text-[10px] text-slate-600">↻ ${s.latency}</p>
+        </div>
+      </div>`).join('');
+
+    // ---------- Simulação ----------
+    function syncRange(input) {
+      const pct = ((input.value - input.min) / (input.max - input.min)) * 100;
+      input.style.setProperty('--fill', pct + '%');
+      const dec = input.step.includes('.') ? 1 : 0;
+      $(`output[data-for="${input.id}"]`).textContent = `${fmt(+input.value, dec)} ${input.dataset.unit}`;
+    }
+
+    // ---------- Naive Bayes: mesma conta de src/algorithms/naive_bayes.py ----------
+    const MODELO = window.BIOPREDICT_MODELO || null;
+    const ROTULO = {
+      chuva: { baixa: 'baixa', media: 'média', alta: 'alta' },
+      temperatura: { baixa: 'baixa', media: 'média', alta: 'alta' },
+      regiao: { alta: 'alto (morro)', media: 'médio', baixa: 'baixada' },
+      historico: { baixo: 'baixo', medio: 'médio', alto: 'alto' },
+    };
+    const cenario = { chuva: 'media', temperatura: 'media', mm: 40 };
+
+    function naiveBayes(evidencia) {
+      const numeradores = {}, termos = {};
+      for (const c of MODELO.classes) {
+        let produto = MODELO.priors[c];
+        termos[c] = {};
+        for (const a of MODELO.atributos) {
+          const p = MODELO.condicionais[c][a][evidencia[a]] ?? 0;
+          termos[c][a] = p;
+          produto *= p;
+        }
+        numeradores[c] = produto;
+      }
+      const pE = Object.values(numeradores).reduce((soma, x) => soma + x, 0);
+      const posteriores = {};
+      for (const c of MODELO.classes) posteriores[c] = pE > 0 ? numeradores[c] / pE : 0;
+      let classe = MODELO.classes[0];                       // empate: vence a primeira classe (BAIXO)
+      for (const c of MODELO.classes) if (posteriores[c] > posteriores[classe]) classe = c;
+      return { classe, probabilidade: posteriores[classe], posteriores, numeradores, termos, pE, evidencia };
+    }
+    const evidenciaDe = (area, c = cenario) =>
+      ({ chuva: c.chuva, temperatura: c.temperatura, regiao: area.regiao, historico: area.historico });
+    const riscoDe = (area, c = cenario) => (MODELO ? naiveBayes(evidenciaDe(area, c)).posteriores.ALTO : 0);
+    function recalcularRiscos() { ZONES.forEach(z => { z.risk = riscoDe(z); }); }
+
+    const num = (v, d) => v.toFixed(d).replace('.', ',');
+    function tabelaBayes(r) {
+      const cls = MODELO.classes;
+      const linha = (rotulo, f, d = 4) =>
+        `<tr class="border-t border-white/[0.05]"><td class="py-1.5 pr-3 text-slate-400">${rotulo}</td>${cls.map(c => `<td class="py-1.5 pr-3 text-right font-mono">${num(f(c), d)}</td>`).join('')}</tr>`;
+      const ev = r.evidencia;
+      return `<table class="w-full min-w-[300px]">
+        <thead><tr><th></th>${cls.map(c => `<th class="pb-1 pr-3 text-right font-semibold text-slate-200">${c}</th>`).join('')}</tr></thead>
+        <tbody>
+          ${linha('P(H)', c => MODELO.priors[c])}
+          ${MODELO.atributos.map(a => linha(`P(${a}=${ev[a]} | H)`, c => r.termos[c][a])).join('')}
+          ${linha('Numerador P(H)·Π', c => r.numeradores[c], 6)}
+          ${linha('P(H | E)', c => r.posteriores[c])}
+        </tbody></table>
+        <p class="mt-2 font-mono text-slate-400">P(E) = ${cls.map(c => num(r.numeradores[c], 6)).join(' + ')} = ${num(r.pE, 6)}</p>
+        <p class="mt-1 text-slate-400">Decisão: <b class="text-white">${r.classe}</b> (maior probabilidade posterior)</p>`;
+    }
+
+    function mostrarAtributosArea() {
+      const z = ZONES.find(z => z.id === $('#f-zone').value);
+      $('#zone-attrs').textContent = z ? `Relevo: ${ROTULO.regiao[z.regiao]} · Histórico: ${ROTULO.historico[z.historico]}` : '';
+    }
+    $('#f-zone').addEventListener('change', () => { mostrarAtributosArea(); runSimulation(true); });
+
+    // Barras livres → faixa usada pelo Naive Bayes (o modelo trabalha com baixa/média/alta)
+    const faixaChuva = mm => (mm < 20 ? 'baixa' : mm <= 60 ? 'media' : 'alta');
+    const faixaTemp = c => (c < 24 ? 'baixa' : c <= 30 ? 'media' : 'alta');
+    function lerBarras() {
+      const mm = +$('#f-chuva').value, c = +$('#f-temp').value;
+      cenario.chuva = faixaChuva(mm);
+      cenario.temperatura = faixaTemp(c);
+      cenario.mm = mm;
+      for (const [id, out, txt] of [['#f-chuva', '#o-chuva', `${mm} mm → ${ROTULO.chuva[cenario.chuva]}`],
+                                    ['#f-temp', '#o-temp', `${fmt(c, 1)} °C → ${ROTULO.temperatura[cenario.temperatura]}`]]) {
+        const el = $(id);
+        el.style.setProperty('--fill', ((el.value - el.min) / (el.max - el.min)) * 100 + '%');
+        $(out).textContent = txt;
+      }
+    }
+    function marcarCenario() { lerBarras(); }
+    ['#f-chuva', '#f-temp'].forEach(id => $(id).addEventListener('input', () => {
+      lerBarras();
+      window.dispatchEvent(new CustomEvent('bp:cenario'));
+      runSimulation(true);   // atualiza enquanto você arrasta
+    }));
+
+    function runSimulation(automatico = false) {
+      const btn = $('#sim-btn'), lbl = $('#sim-btn-label');
+      if (btn.disabled && !automatico) return;
+      if (!MODELO) { $('#prob-text').textContent = 'Modelo não encontrado: o arquivo modelo.js precisa estar na mesma pasta do site.'; return; }
+      const zone = ZONES.find(z => z.id === $('#f-zone').value);
+      if (!zone) { $('#prob-text').textContent = 'Adicione uma área de perigo para simular.'; return; }
+      if (!automatico) { btn.disabled = true; lbl.textContent = 'Calculando Bayes…'; }
+
+      setTimeout(() => {
+        const r = naiveBayes(evidenciaDe(zone));
+        const p = r.posteriores.ALTO, banda = riskLevel(p), pct = Math.round(p * 100);
+        const bar = $('#prob-bar');
+        bar.style.background = banda.grad;
+        requestAnimationFrame(() => { bar.style.width = pct + '%'; });
+        $('#prob-track').setAttribute('aria-valuenow', pct);
+        countUp($('#prob-value'), pct, 0, 1000);
+        const badge = $('#prob-badge'); badge.className = 'chip whitespace-nowrap ' + banda.cls; badge.textContent = `Risco ${r.classe}`;
+        $('#prob-text').textContent = `${zone.name} · chuva ${$('#f-chuva').value} mm (${ROTULO.chuva[cenario.chuva]}), ${fmt(+$('#f-temp').value, 1)} °C (${ROTULO.temperatura[cenario.temperatura]}): ${banda.text}`;
+        $('#bayes-table').innerHTML = tabelaBayes(r);
+        $('#bayes-box').classList.remove('hidden');
+
+        recalcularRiscos();                       // o cenário vale para todas as áreas
+        saveZones(); renderZones(); $('#f-zone').value = zone.id; mostrarAtributosArea();
+        const nivel = 1 + (cenario.mm ?? 40) / 150 * 4.5;   // só para a animação do rio
+        window.dispatchEvent(new CustomEvent('bp:simulate', { detail: { zone: zone.id, prob: p, level: nivel } }));
+        $('#hud-level').textContent = fmt(nivel, 1) + ' m';
+
+        btn.disabled = false; lbl.textContent = 'Calcular predição';
+      }, (automatico || reduceMotion) ? 0 : 450);
+    }
+    const simInputs = () => ({ chuva: cenario.chuva, temperatura: cenario.temperatura });
+    $('#sim-btn').addEventListener('click', () => runSimulation());
+    $('#sim-form').addEventListener('submit', e => e.preventDefault());
+    $('#sim-form').addEventListener('keydown', e => {
+      if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); runSimulation(); }
+    });
+
+    // ---------- Navegação ----------
+    const sidebar = $('#sidebar'), overlay = $('#nav-overlay');
+    const toggleNav = open => {
+      sidebar.classList.toggle('-translate-x-full', !open);
+      overlay.classList.toggle('hidden', !open);
+      document.body.classList.toggle('overflow-hidden', open);
+    };
+    $('#nav-open').addEventListener('click', () => toggleNav(true));
+    $('#nav-close').addEventListener('click', () => toggleNav(false));
+    overlay.addEventListener('click', () => toggleNav(false));
+    $$('#nav a').forEach(a => a.addEventListener('click', () => { if (innerWidth < 1024) toggleNav(false); }));
+    const io = new IntersectionObserver(entries => entries.forEach(en => {
+      if (!en.isIntersecting) return;
+      $$('#nav a').forEach(a => a.getAttribute('href') === '#' + en.target.id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+    }), { rootMargin: '-45% 0px -50% 0px' });
+    $$('main section[id]').forEach(s => io.observe(s));
+
+    const tick = () => { $('#last-update').textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
+    tick(); setInterval(tick, 30000);
+
+    // Exposto ao módulo do mapa
+    window.BP = { ZONES, DEFAULT_ZONES, riskColor, zoneColor, riskLevel, esc, renderZones, zonesChanged, resetZones, removeZone,
+                  naiveBayes, evidenciaDe, riscoDe, simInputs, runSimulation, MODELO, picking: false };
+    marcarCenario();
+    recalcularRiscos();
+    renderZones();
+    mostrarAtributosArea();
+    $('#model-info').textContent = MODELO
+      ? `Modelo exportado do programa Python: ${MODELO.algoritmo}, treinado com ${MODELO.n_treino.toLocaleString('pt-BR')} registros sintéticos · acurácia no teste ${num(MODELO.metricas.acuracia * 100, 1)}%.`
+      : 'Atenção: modelo.js não foi carregado; coloque-o na mesma pasta deste arquivo.';
+    setPeriod('hoje');
+  })();
+  </script>
+
+  <!-- =========================================================
+       MÓDULO 2 — GÊMEO DIGITAL (MapLibre GL + OpenStreetMap)
+       ========================================================= -->
+  <script>
+  (() => {
+    'use strict';
+    const loading = document.getElementById('map-loading');
+    const loadingText = document.getElementById('map-loading-text');
+    const tooltip = document.getElementById('map-tooltip');
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const { ZONES, zoneColor, esc } = window.BP;
+
+    if (!window.maplibregl) {
+      loadingText.innerHTML = 'A biblioteca de mapas foi bloqueada neste ambiente.<br><span class="text-xs text-slate-500">Baixe o arquivo e abra direto no navegador (Chrome, Brave, Edge).</span>';
+      return;
+    }
+
+    const HOME = { center: [-34.970, -8.170], zoom: 11.75, pitch: 55, bearing: -15 };
+
+    // ---------- Estilo escuro sobre os dados do OpenStreetMap (OpenFreeMap, sem chave) ----------
+    const name = ['coalesce', ['get', 'name:pt'], ['get', 'name']];
+    const isJaboataoRiver = ['any',
+      ['in', 'Jaboatão', ['coalesce', ['get', 'name'], '']],
+      ['in', 'Jaboatao', ['coalesce', ['get', 'name'], '']]];
+
+    const style = {
+      version: 8,
+      glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+      sources: {
+        omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet',
+               attribution: '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>' },
+        dem: { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 14,
+               tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+               attribution: 'Relevo: Mapzen/AWS Terrain Tiles' },
+        demhs: { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 14,
+               tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'] },
+      },
+      terrain: { source: 'dem', exaggeration: 1.6 },
+      sky: {
+        'sky-color': '#07111f', 'horizon-color': '#12305a', 'fog-color': '#07111f',
+        'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.75, 'atmosphere-blend': 0.6,
+      },
+      layers: [
+        { id: 'bg', type: 'background', paint: { 'background-color': '#08142a' } },
+        { id: 'landcover', type: 'fill', source: 'omt', 'source-layer': 'landcover',
+          filter: ['match', ['get', 'class'], ['wood', 'grass', 'farmland', 'wetland'], true, false],
+          paint: { 'fill-color': ['match', ['get', 'class'], 'wetland', '#0b2a3a', '#0b2230'], 'fill-opacity': .7 } },
+        { id: 'landuse', type: 'fill', source: 'omt', 'source-layer': 'landuse',
+          filter: ['match', ['get', 'class'], ['residential', 'commercial', 'industrial', 'retail'], true, false],
+          paint: { 'fill-color': ['match', ['get', 'class'], 'industrial', '#101c33', '#0d1a30'], 'fill-opacity': .9 } },
+        { id: 'hillshade', type: 'hillshade', source: 'demhs',
+          paint: { 'hillshade-shadow-color': '#02060f', 'hillshade-highlight-color': '#2a4a7a',
+                   'hillshade-accent-color': '#0b1a2f', 'hillshade-exaggeration': .45 } },
+        { id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water',
+          paint: { 'fill-color': '#0a2c58', 'fill-opacity': .95 } },
+        { id: 'waterway', type: 'line', source: 'omt', 'source-layer': 'waterway',
+          filter: ['!', isJaboataoRiver],
+          paint: { 'line-color': '#1e4d8c', 'line-opacity': .8,
+                   'line-width': ['interpolate', ['linear'], ['zoom'], 10, .4, 14, 1.6, 17, 3] } },
+        { id: 'roads-minor', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 12,
+          filter: ['match', ['get', 'class'], ['minor', 'service', 'tertiary'], true, false],
+          paint: { 'line-color': '#15284a', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, .4, 16, 3] } },
+        { id: 'roads-major', type: 'line', source: 'omt', 'source-layer': 'transportation',
+          filter: ['match', ['get', 'class'], ['primary', 'secondary', 'trunk'], true, false],
+          paint: { 'line-color': '#1f3c6b', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, .6, 16, 5] } },
+        { id: 'roads-motorway', type: 'line', source: 'omt', 'source-layer': 'transportation',
+          filter: ['==', ['get', 'class'], 'motorway'],
+          paint: { 'line-color': '#2864dc', 'line-opacity': .55, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 16, 6] } },
+        // Rio Jaboatão em destaque: brilho + núcleo + fluxo animado
+        { id: 'river-glow', type: 'line', source: 'omt', 'source-layer': 'waterway', filter: isJaboataoRiver,
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#38bdf8', 'line-opacity': .35, 'line-blur': 6,
+                   'line-width': ['interpolate', ['linear'], ['zoom'], 10, 6, 14, 18, 17, 40] } },
+        { id: 'river-core', type: 'line', source: 'omt', 'source-layer': 'waterway', filter: isJaboataoRiver,
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#1d6fd1', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2, 14, 6, 17, 14] } },
+        { id: 'river-flow', type: 'line', source: 'omt', 'source-layer': 'waterway', filter: isJaboataoRiver,
+          paint: { 'line-color': '#bae6fd', 'line-opacity': .85, 'line-dasharray': [0, 4, 3],
+                   'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 14, 2.5, 17, 5] } },
+        { id: 'buildings', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 13,
+          paint: {
+            'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6],
+                                     0, '#16294a', 25, '#22406e', 60, '#2f5a99', 120, '#4a7fd0'],
+            'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 14, ['coalesce', ['get', 'render_height'], 6]],
+            'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+            'fill-extrusion-opacity': .88,
+          } },
+        { id: 'place-labels', type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom: 10,
+          filter: ['match', ['get', 'class'], ['city', 'town', 'suburb', 'neighbourhood', 'quarter', 'village'], true, false],
+          layout: { 'text-field': name, 'text-font': ['Noto Sans Regular'], 'text-transform': 'uppercase',
+                    'text-letter-spacing': .12, 'text-max-width': 8,
+                    'text-size': ['match', ['get', 'class'], ['city', 'town'], 13, 10] },
+          paint: { 'text-color': '#7f93b3', 'text-halo-color': '#07111f', 'text-halo-width': 1.4 } },
+      ],
+    };
+
+    const map = new maplibregl.Map({
+      container: 'map', style, ...HOME,
+      maxPitch: 78, minZoom: 10, maxZoom: 18,
+      maxBounds: [[-35.25, -8.40], [-34.75, -7.95]],
+      attributionControl: { compact: true },
+      fadeDuration: reduceMotion ? 0 : 300,
+    });
+    window.BP.map = map; // útil para depurar no console
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
+
+    map.on('error', e => console.warn('[mapa]', e.error?.message || e));
+    // Ambientes restritos (ex.: pré-visualizações) bloqueiam o worker do mapa e geram "Script error"
+    window.addEventListener('error', () => {
+      if (document.getElementById('map-loading')) loadingText.innerHTML =
+        'Este ambiente bloqueia o mapa 3D.<br><span class="text-xs text-slate-500">Baixe o arquivo e abra direto no navegador (Chrome, Brave, Edge).</span>';
+    });
+    const failTimer = setTimeout(() => {
+      if (document.getElementById('map-loading')) loadingText.innerHTML = 'Os dados do mapa não chegaram.<br><span class="text-xs text-slate-500">Se estiver na pré-visualização, baixe o arquivo e abra direto no navegador.</span>';
+    }, 12000);
+
+    // ---------- Geometria: hexágonos e círculos em metros ----------
+    function ring([lng, lat], r, n = 6, rot = 0) {
+      const kx = 1 / (111320 * Math.cos(lat * Math.PI / 180)), ky = 1 / 110540, pts = [];
+      for (let i = 0; i <= n; i++) {
+        const a = rot + (i % n) / n * Math.PI * 2;
+        pts.push([lng + Math.cos(a) * r * kx, lat + Math.sin(a) * r * ky]);
+      }
+      return pts;
+    }
+    const fc = features => ({ type: 'FeatureCollection', features });
+    const poly = (coords, props) => ({ type: 'Feature', properties: props, geometry: { type: 'Polygon', coordinates: [coords] } });
+    const colH = z => 420 + z.risk * 680;   // altura do marcador flutuante (m)
+
+    function staticData() {
+      return {
+        areas: fc(ZONES.map(z => poly(ring(z.coord, z.radius, 6, Math.PI / 6), { id: z.id, color: zoneColor(z) }))),
+        beams: fc(ZONES.map(z => poly(ring(z.coord, 28, 6), { id: z.id, color: zoneColor(z), h: colH(z) }))),
+      };
+    }
+    function headsData(t) {
+      return fc(ZONES.map((z, i) => {
+        const bob = reduceMotion ? 0 : Math.sin(t * 1.6 + i * 1.3) * 45;
+        const base = colH(z) + bob;
+        return poly(ring(z.coord, 110, 6, reduceMotion ? 0 : t * .6 + i), { id: z.id, color: zoneColor(z), base, top: base + 120 });
+      }));
+    }
+    function pingsData(t) {
+      const feats = [];
+      ZONES.forEach((z, i) => {
+        const speed = .25 + z.risk * .45;
+        for (let k = 0; k < 2; k++) {
+          const ph = reduceMotion ? .35 : (t * speed + k / 2 + i * .17) % 1;
+          feats.push({ type: 'Feature', properties: { color: zoneColor(z), o: (1 - ph) * .9 },
+            geometry: { type: 'LineString', coordinates: ring(z.coord, 90 + ph * (z.radius * 1.3 + z.risk * 300), 64) } });
+        }
+      });
+      return fc(feats);
+    }
+
+    // ---------- Marcadores HTML (nome + %) ----------
+    const pins = new Map();
+    function pinHtml(z) {
+      const c = zoneColor(z);
+      return `<div class="zone-pin flex items-center gap-1.5 rounded-md border border-white/10 bg-ink-900/85 px-2 py-1 text-[11px] text-slate-200 shadow-lg backdrop-blur">
+        <span class="h-1.5 w-1.5 rounded-full" style="background:${c};box-shadow:0 0 6px ${c}"></span>${esc(z.name)}
+        <span class="font-mono" style="color:${c}">${Math.round(z.risk * 100)}%</span></div>`;
+    }
+    // Sincroniza os rótulos com a lista de áreas (cria, atualiza e remove)
+    function syncPins() {
+      for (const [id, m] of pins) if (!ZONES.some(z => z.id === id)) { m.remove(); pins.delete(id); }
+      ZONES.forEach(z => {
+        let m = pins.get(z.id);
+        if (!m) {
+          const el = document.createElement('div');
+          el.addEventListener('click', ev => { ev.stopPropagation(); if (!window.BP.picking) select(z.id); });
+          m = new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, 6] }).setLngLat(z.coord).addTo(map);
+          pins.set(z.id, m);
+        }
+        m.setLngLat(z.coord); m.getElement().innerHTML = pinHtml(z);
+      });
+    }
+    function refreshZone() { refreshAll(); }
+    function refreshAll() {
+      syncPins();
+      const d = staticData();
+      map.getSource('zone-areas')?.setData(d.areas);
+      map.getSource('zone-beams')?.setData(d.beams);
+      declutter();
+    }
+
+    // ---------- Camadas das zonas ----------
+    // 'style.load' dispara assim que o estilo é lido — não espera todos os blocos baixarem
+    map.once('style.load', () => {
+      clearTimeout(failTimer);
+      const d = staticData();
+      map.addSource('zone-areas', { type: 'geojson', data: d.areas });
+      map.addSource('zone-beams', { type: 'geojson', data: d.beams });
+      map.addSource('zone-heads', { type: 'geojson', data: headsData(0) });
+      map.addSource('zone-pings', { type: 'geojson', data: pingsData(0) });
+
+      map.addLayer({ id: 'zone-area-fill', type: 'fill', source: 'zone-areas',
+        paint: { 'fill-color': ['get', 'color'], 'fill-opacity': .14 } }, 'buildings');
+      map.addLayer({ id: 'zone-area-line', type: 'line', source: 'zone-areas',
+        paint: { 'line-color': ['get', 'color'], 'line-width': 1.4, 'line-opacity': .7, 'line-dasharray': [2, 2] } }, 'buildings');
+      map.addLayer({ id: 'zone-pings', type: 'line', source: 'zone-pings',
+        paint: { 'line-color': ['get', 'color'], 'line-opacity': ['get', 'o'], 'line-width': 2, 'line-blur': .5 } }, 'buildings');
+      map.addLayer({ id: 'zone-beams', type: 'fill-extrusion', source: 'zone-beams',
+        paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': .55 } });
+      map.addLayer({ id: 'zone-heads', type: 'fill-extrusion', source: 'zone-heads',
+        paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'],
+                 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-opacity': .95 } });
+
+      syncPins();
+      declutter();
+
+      // Interação com as zonas
+      ['zone-heads', 'zone-area-fill'].forEach(layer => {
+        map.on('mousemove', layer, e => {
+          if (window.BP.picking) return;
+          const z = ZONES.find(z => z.id === e.features[0].properties.id); if (!z) return;
+          map.getCanvas().style.cursor = 'pointer';
+          tooltip.innerHTML = `<p class="font-medium text-white">${esc(z.name)}</p>
+            <p class="text-slate-400">Probabilidade: <span class="font-mono text-slate-200">${Math.round(z.risk * 100)}%</span></p>
+            <p class="text-[10px] text-slate-500">${esc(z.note)}</p>`;
+          tooltip.style.transform = `translate(${e.point.x + 14}px, ${e.point.y + 14}px)`;
+          tooltip.classList.remove('hidden');
+        });
+        map.on('mouseleave', layer, () => { if (!window.BP.picking) map.getCanvas().style.cursor = ''; tooltip.classList.add('hidden'); });
+        map.on('click', layer, e => { if (!window.BP.picking) select(e.features[0].properties.id); });
+      });
+
+      loading.style.opacity = 0;
+      setTimeout(() => loading.remove(), 700);
+      animate();
+    });
+
+    // ---------- Ajuste fino: alinhar bairros ao rótulo do OpenStreetMap ----------
+    const norm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+    const distM = (a, b) => {
+      const kx = 111320 * Math.cos(a[1] * Math.PI / 180);
+      return Math.hypot((a[0] - b[0]) * kx, (a[1] - b[1]) * 110540);
+    };
+    map.on('idle', () => {
+      const pending = ZONES.filter(z => z.snap && !z.snapped).map(z => z.id);
+      if (!pending.length || !map.getSource('omt')) return;
+      let feats = [];
+      try { feats = map.querySourceFeatures('omt', { sourceLayer: 'place' }); } catch { return; }
+      for (const id of pending) {
+        const z = ZONES.find(z => z.id === id); if (!z) continue;
+        let best = null, bestD = 3500;
+        for (const f of feats) {
+          if (f.geometry.type !== 'Point') continue;
+          if (norm(f.properties.name) !== norm(z.name) && norm(f.properties['name:pt']) !== norm(z.name)) continue;
+          const d = distM(z.coord, f.geometry.coordinates);
+          if (d < bestD) { bestD = d; best = f.geometry.coordinates; }
+        }
+        if (best) { z.coord = [best[0], best[1]]; z.snapped = true; window.BP.zonesChanged(); }
+      }
+    });
+
+    // ---------- Foco / seleção ----------
+    function select(id) {
+      focus(id);
+      window.dispatchEvent(new CustomEvent('bp:zone-select', { detail: { zone: id } }));
+    }
+    function focus(id) {
+      const z = ZONES.find(z => z.id === id); if (!z) return;
+      setAutoRotate(false);
+      map.flyTo({ center: z.coord, zoom: 13.7, pitch: 56, bearing: map.getBearing() + 25,
+                  duration: reduceMotion ? 0 : 2200, essential: true });
+    }
+    window.addEventListener('bp:focus', e => focus(e.detail.zone));
+    window.addEventListener('bp:zones-changed', () => refreshAll());
+
+    // ---------- Resposta à simulação ----------
+    window.addEventListener('bp:simulate', e => {
+      const { zone, level } = e.detail;
+      refreshZone(zone);
+      if (map.getLayer('river-core')) {
+        const k = .7 + (level / 6) * 1.5;  // rio "incha" com o nível
+        map.setPaintProperty('river-core', 'line-width', ['interpolate', ['linear'], ['zoom'], 10, 2 * k, 14, 6 * k, 17, 14 * k]);
+        map.setPaintProperty('river-glow', 'line-width', ['interpolate', ['linear'], ['zoom'], 10, 6 * k, 14, 18 * k, 17, 40 * k]);
+        map.setPaintProperty('river-glow', 'line-color', level >= 4.5 ? '#ef4444' : level >= 3 ? '#f5b82e' : '#38bdf8');
+      }
+      focus(zone);
+    });
+
+    // ---------- Controles ----------
+    const $id = id => document.getElementById(id);
+    let autoRotate = !reduceMotion;
+    function setAutoRotate(on) { autoRotate = on; $id('btn-rotate').setAttribute('aria-pressed', on); }
+    window.BP.setAutoRotate = setAutoRotate;
+    window.BP.ring = ring;
+    setAutoRotate(autoRotate);
+    $id('btn-rotate').addEventListener('click', () => setAutoRotate(!autoRotate));
+    $id('btn-reset').addEventListener('click', () => { map.flyTo({ ...HOME, duration: reduceMotion ? 0 : 1800 }); setAutoRotate(!reduceMotion); });
+    ['dragstart', 'rotatestart', 'pitchstart'].forEach(ev => map.on(ev, e => { if (e.originalEvent) setAutoRotate(false); }));
+
+    $id('btn-buildings').addEventListener('click', e => {
+      const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+      e.currentTarget.setAttribute('aria-pressed', on);
+      map.setLayoutProperty('buildings', 'visibility', on ? 'visible' : 'none');
+    });
+    $id('btn-terrain').addEventListener('click', e => {
+      const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+      e.currentTarget.setAttribute('aria-pressed', on);
+      map.setTerrain(on ? { source: 'dem', exaggeration: 1.6 } : null);
+      map.setLayoutProperty('hillshade', 'visibility', on ? 'visible' : 'none');
+    });
+
+    // Evita rótulos sobrepostos: mantém o de maior risco quando dois colidem na tela
+    function declutter() {
+      const shown = [];
+      [...ZONES].sort((a, b) => b.risk - a.risk).forEach(z => {
+        const m = pins.get(z.id); if (!m) return;
+        const p = map.project(z.coord);
+        const hit = shown.some(q => Math.abs(q.x - p.x) < 105 && Math.abs(q.y - p.y) < 28);
+        m.getElement().style.visibility = hit ? 'hidden' : 'visible';
+        if (!hit) shown.push(p);
+      });
+    }
+    map.on('move', declutter);
+    window.addEventListener('bp:simulate', () => setTimeout(declutter, 50));
+
+    const hud = $id('hud-coords');
+    const dms = (v, pos, neg) => { const t = Math.round(Math.abs(v) * 60), d = Math.floor(t / 60), m = t % 60; return `${d}°${String(m).padStart(2, '0')}′${v < 0 ? neg : pos}`; };
+    map.on('move', () => { const c = map.getCenter(); hud.textContent = `${dms(c.lat, 'N', 'S')} ${dms(c.lng, 'E', 'W')} · z${map.getZoom().toFixed(1)}`; });
+
+    // ---------- Loop de animação (pausa fora da tela) ----------
+    let visible = true;
+    new IntersectionObserver(([en]) => { visible = en.isIntersecting; }, { threshold: .01 }).observe($id('map'));
+    const DASH = [[0, 4, 3], [.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, .5], [3, 4, 0],
+                  [0, .5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, .5]];
+    let dashStep = -1, last = 0;
+
+    function animate(now = 0) {
+      requestAnimationFrame(animate);
+      if (!visible || document.hidden) return;
+      if (now - last < 33) return;               // ~30 fps é suficiente e economiza bateria
+      const dt = (now - last) / 1000; last = now;
+      const t = now / 1000;
+
+      map.getSource('zone-heads')?.setData(headsData(t));
+      map.getSource('zone-pings')?.setData(pingsData(t));
+
+      if (!reduceMotion) {
+        const step = Math.floor(t * 12) % DASH.length;
+        if (step !== dashStep && map.getLayer('river-flow')) { dashStep = step; map.setPaintProperty('river-flow', 'line-dasharray', DASH[step]); }
+        if (autoRotate && !map.isMoving() && dt < 1) map.setBearing(map.getBearing() + dt * 3);
+      }
+    }
+  })();
+  </script>
+  <!-- =========================================================
+       MÓDULO 3 — EDITOR DE ÁREAS DE PERIGO
+       Adicionar: botão → clique no mapa → nome, largura, cor, vulnerabilidade → salvar e calcular
+       ========================================================= -->
+  <script>
+  (() => {
+    'use strict';
+    const BP = window.BP;
+    const $ = id => document.getElementById(id);
+    const form = $('hz-form'), banner = $('hz-banner');
+    const addBtns = [$('hz-add'), $('hz-add-side')];
+    const map = BP.map;
+    const fmt = (v, d = 0) => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+    if (!map) { // mapa bloqueado/indisponível: não dá para posicionar áreas
+      addBtns.forEach(b => { b.disabled = true; b.title = 'O mapa precisa estar carregado'; b.classList.add('opacity-40', 'cursor-not-allowed'); });
+      return;
+    }
+
+    // null = automática (cor muda conforme o risco calculado)
+    const COLORS = [null, '#ef4444', '#f97316', '#f5b82e', '#14a99a', '#38bdf8', '#a855f7'];
+    let state = null;          // { mode: 'new' | 'edit', id, coord, color }
+    let pickHandler = null;
+
+    // ---------- Pré-visualização da área enquanto edita ----------
+    function ensureDraft() {
+      if (!map.isStyleLoaded() && !map.getSource('zone-areas')) return false;
+      if (!map.getSource('hz-draft')) {
+        map.addSource('hz-draft', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        map.addLayer({ id: 'hz-draft-fill', type: 'fill', source: 'hz-draft', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': .22 } });
+        map.addLayer({ id: 'hz-draft-line', type: 'line', source: 'hz-draft',
+          paint: { 'line-color': ['get', 'color'], 'line-width': 2.5, 'line-dasharray': [1.5, 1.5] } });
+        map.addLayer({ id: 'hz-draft-center', type: 'circle', source: 'hz-draft', filter: ['==', ['geometry-type'], 'Point'],
+          paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-width': 3, 'circle-stroke-color': ['get', 'color'] } });
+      }
+      return true;
+    }
+    function setDraft(features) { if (ensureDraft()) map.getSource('hz-draft').setData({ type: 'FeatureCollection', features }); }
+
+    // ---------- Leitura do formulário + cálculo ao vivo ----------
+    const values = () => ({
+      name: $('hz-name').value.trim(),
+      radius: +$('hz-radius').value,
+      regiao: $('hz-regiao').value,
+      historico: $('hz-historico').value,
+      note: $('hz-note').value.trim(),
+    });
+    function fillRange(input) {
+      input.style.setProperty('--fill', ((input.value - input.min) / (input.max - input.min)) * 100 + '%');
+    }
+    function update() {
+      if (!state) return;
+      const v = values();
+      const r = BP.MODELO ? BP.naiveBayes(BP.evidenciaDe(v)) : null;
+      const risk = r ? r.posteriores.ALTO : 0;
+      const lvl = BP.riskLevel(risk);
+      const color = state.color || BP.riskColor(risk);
+      $('hz-radius-out').textContent = `${fmt(v.radius)} m`;
+      fillRange($('hz-radius'));
+      const chip = $('hz-risk'); chip.className = 'chip ' + lvl.cls; chip.textContent = r ? `${r.classe} · ${Math.round(risk * 100)}%` : 'sem modelo';
+      $('hz-coords').textContent = `${fmt(Math.abs(state.coord[1]), 5)}° S · ${fmt(Math.abs(state.coord[0]), 5)}° W`;
+      setDraft([
+        { type: 'Feature', properties: { color }, geometry: { type: 'Polygon', coordinates: [BP.ring(state.coord, v.radius, 6, Math.PI / 6)] } },
+        { type: 'Feature', properties: { color }, geometry: { type: 'Point', coordinates: state.coord } },
+      ]);
+    }
+    ['hz-radius', 'hz-regiao', 'hz-historico', 'hz-name', 'hz-note'].forEach(id => $(id).addEventListener('input', update));
+    window.addEventListener('bp:cenario', update);
+
+    // ---------- Seletor de cor ----------
+    function renderColors() {
+      const custom = state.color && !COLORS.includes(state.color);
+      const ring = on => on ? 'ring-white' : 'ring-transparent hover:ring-white/40';
+      $('hz-colors').innerHTML = COLORS.map(c => `
+        <button type="button" role="radio" aria-checked="${state.color === c}" data-color="${c ?? ''}"
+          title="${c ? c : 'Automática (muda com o risco)'}"
+          class="grid h-7 w-7 place-items-center rounded-full ring-2 ring-offset-2 ring-offset-ink-900 transition ${ring(state.color === c)}"
+          style="background:${c ?? 'conic-gradient(#ef4444 0 33%, #f5b82e 0 66%, #14a99a 0)'}">
+          ${c ? '' : '<span class="text-[9px] font-bold text-ink-950">A</span>'}
+        </button>`).join('') + `
+        <label title="Outra cor" class="relative grid h-7 w-7 cursor-pointer place-items-center rounded-full border border-dashed border-white/30 ring-2 ring-offset-2 ring-offset-ink-900 transition ${ring(custom)}"
+          style="background:${custom ? state.color : 'transparent'}">
+          ${custom ? '' : '<svg class="ic h-3.5 w-3.5 text-slate-400"><use href="#i-plus"/></svg>'}
+          <input type="color" aria-label="Escolher outra cor" class="absolute inset-0 h-full w-full cursor-pointer opacity-0" value="${custom ? state.color : '#e879f9'}">
+        </label>`;
+    }
+    $('hz-colors').addEventListener('click', e => {
+      const b = e.target.closest('[data-color]'); if (!b) return;
+      state.color = b.dataset.color || null; renderColors(); update();
+    });
+    $('hz-colors').addEventListener('input', e => { if (e.target.type === 'color') { state.color = e.target.value; update(); } });
+    $('hz-colors').addEventListener('change', e => { if (e.target.type === 'color') renderColors(); });
+
+    // ---------- Modo "clique no mapa" ----------
+    function startPick(then) {
+      endPick();
+      BP.picking = true; BP.setAutoRotate?.(false);
+      form.classList.add('hidden');
+      banner.classList.remove('hidden'); banner.classList.add('flex');
+      map.getCanvas().style.cursor = 'crosshair';
+      pickHandler = e => { const after = then; endPick(); after([+e.lngLat.lng.toFixed(6), +e.lngLat.lat.toFixed(6)]); };
+      map.once('click', pickHandler);
+    }
+    function endPick() {
+      if (pickHandler) map.off('click', pickHandler);
+      pickHandler = null; BP.picking = false;
+      banner.classList.add('hidden'); banner.classList.remove('flex');
+      map.getCanvas().style.cursor = '';
+    }
+
+    // ---------- Abrir / fechar formulário ----------
+    function openForm(next) {
+      state = next;
+      const z = next.mode === 'edit' ? BP.ZONES.find(z => z.id === next.id) : null;
+      $('hz-title').textContent = z ? 'Editar área de perigo' : 'Novo perigo';
+      $('hz-name').value = z?.name ?? '';
+      $('hz-radius').value = z?.radius ?? 400;
+      $('hz-regiao').value = z?.regiao ?? 'media';
+      $('hz-historico').value = z?.historico ?? 'medio';
+      $('hz-note').value = z && !['Adicionado por você', 'Editado por você'].includes(z.note) ? z.note : '';
+      $('hz-move').classList.toggle('hidden', !z);
+      resetDelete(); $('hz-delete').classList.toggle('hidden', !z);
+      form.classList.remove('hidden');
+      renderColors(); update();
+      if (map.getZoom() < 13) map.easeTo({ center: state.coord, zoom: 13.4, duration: 900 });
+      setTimeout(() => $('hz-name').focus(), 50);
+    }
+    function closeForm() {
+      endPick(); state = null;
+      form.classList.add('hidden');
+      setDraft([]);
+    }
+
+    function startAdd() {
+      closeForm();
+      document.getElementById('gemeo-digital').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      startPick(coord => openForm({ mode: 'new', id: null, coord, color: null }));
+    }
+    addBtns.forEach(b => b.addEventListener('click', startAdd));
+
+    window.addEventListener('bp:edit-zone', e => {
+      const z = BP.ZONES.find(z => z.id === e.detail.zone); if (!z) return;
+      closeForm();
+      document.getElementById('gemeo-digital').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      map.easeTo({ center: z.coord, zoom: Math.max(map.getZoom(), 13.4), duration: 900 });
+      openForm({ mode: 'edit', id: z.id, coord: [...z.coord], color: z.color ?? null });
+    });
+
+    // Mudar posição de uma área existente (mantém o que foi digitado)
+    $('hz-move').addEventListener('click', () => {
+      const keep = state;
+      startPick(coord => { state = keep; state.coord = coord; form.classList.remove('hidden'); update(); });
+    });
+
+    // ---------- Salvar e calcular ----------
+    $('hz-save').addEventListener('click', () => {
+      if (!state) return;
+      const v = values();
+      const name = v.name || `Perigo ${BP.ZONES.filter(z => !BP.DEFAULT_ZONES.some(d => d.id === z.id)).length + 1}`;
+      const risk = BP.riscoDe(v);
+      let zone;
+      if (state.mode === 'edit') {
+        zone = BP.ZONES.find(z => z.id === state.id); if (!zone) return closeForm();
+        Object.assign(zone, { name, coord: state.coord, radius: v.radius, regiao: v.regiao, historico: v.historico, color: state.color, risk,
+                              note: v.note || 'Editado por você', snap: false });
+      } else {
+        zone = { id: 'u' + Date.now().toString(36), name, coord: state.coord, risk, regiao: v.regiao, historico: v.historico,
+                 radius: v.radius, color: state.color, snap: false, note: v.note || 'Adicionado por você' };
+        BP.ZONES.push(zone);
+      }
+      closeForm();
+      BP.zonesChanged();
+      // Roda a simulação completa para a área (preenche o painel de resultado)
+      document.getElementById('f-zone').value = zone.id;
+      BP.runSimulation();
+    });
+
+    // ---------- Excluir (dois cliques) ----------
+    function resetDelete() { const b = $('hz-delete'); delete b.dataset.confirm; b.textContent = 'Excluir'; b.classList.remove('bg-danger/15'); }
+    $('hz-delete').addEventListener('click', e => {
+      const b = e.currentTarget;
+      if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Confirmar exclusão'; b.classList.add('bg-danger/15'); setTimeout(resetDelete, 3000); return; }
+      const id = state?.id; closeForm(); if (id) BP.removeZone(id);
+    });
+
+    // ---------- Restaurar exemplos (dois cliques) ----------
+    $('hz-reset').addEventListener('click', e => {
+      const b = e.currentTarget;
+      if (!b.dataset.confirm) {
+        b.dataset.confirm = '1'; b.textContent = 'Apagar suas áreas? Clique de novo';
+        b.classList.add('text-danger');
+        setTimeout(() => { delete b.dataset.confirm; b.textContent = 'Restaurar exemplos'; b.classList.remove('text-danger'); }, 3500);
+        return;
+      }
+      delete b.dataset.confirm; b.textContent = 'Restaurar exemplos'; b.classList.remove('text-danger');
+      closeForm(); BP.resetZones();
+    });
+
+    $('hz-close').addEventListener('click', closeForm);
+    $('hz-pick-cancel').addEventListener('click', () => { const editing = state; endPick(); if (editing) form.classList.remove('hidden'); });
+    form.addEventListener('submit', e => e.preventDefault());
+    form.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'color') { e.preventDefault(); $('hz-save').click(); } });
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (pickHandler) { const editing = state; endPick(); if (editing) form.classList.remove('hidden'); }
+      else if (state) closeForm();
+    });
+    // Mudou chuva/nível/solo na simulação → atualiza o risco estimado do formulário aberto
+
+  })();
+  </script>
+</body>
+</html>
